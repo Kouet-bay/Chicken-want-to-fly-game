@@ -67,6 +67,33 @@ public class Player : MonoBehaviour, IDamageable
     [SerializeField] private LayerMask collectibleLayer;
     private ICollectible carriedItem;                
 
+    // ==========================================
+    // 5. ANIMATION & AUDIO (ระบบแอนิเมชันและเสียงเอฟเฟกต์)
+    // ==========================================
+    [Header("Animation & Audio")]
+    [SerializeField] private Animator animator;
+    [SerializeField] private float footstepInterval = 0.4f;
+
+    [Header("Animator State Names (ชื่อ State ใน Base Layer)")]
+    [SerializeField] private string idleStateName = "Idle";
+    [SerializeField] private string walkStateName = "Armature|Chicken_Walk";
+    [SerializeField] private string floatStateName = "Armature|Chicken_Float";
+    [SerializeField] private float stateCrossFadeDuration = 0.05f;
+
+    [SerializeField] private AudioClip[] footstepClips;
+    [SerializeField] private AudioClip[] mudFootstepClips;
+    [SerializeField] private AudioClip jumpClip;
+    [SerializeField] private AudioClip landClip;
+    [SerializeField] private AudioClip dashClip;
+    [SerializeField] private AudioClip hurtClip;
+    [SerializeField] private AudioClip pickUpClip;
+    [SerializeField] private AudioClip dropClip;
+
+    private float footstepTimer = 0f;
+    private bool wasGroundedLastFrame = true;
+    private bool isInMud = false;
+    private string currentForcedState = "";
+
     private CharacterController controller;
     private Transform camTransform; 
     private Vector3 velocity;
@@ -127,6 +154,9 @@ public class Player : MonoBehaviour, IDamageable
         
         HandleGravity();
         controller.Move(velocity * Time.deltaTime);
+
+        // อัปเดต Animation และเสียงเดิน/แตะพื้นหลังการเคลื่อนที่
+        HandleAnimationAndMovementSFX();
         
         HandleInteractions();
     }
@@ -171,7 +201,7 @@ public class Player : MonoBehaviour, IDamageable
 
     private void HandleGravity()
     {
-        if (isGrounded)
+        if (isGrounded && jumpAirborneTimer <= 0f)
         {
             if (velocity.y < -2f) velocity.y = -2f;
         }
@@ -195,6 +225,14 @@ public class Player : MonoBehaviour, IDamageable
     public void Jump()
     {
         velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
+        isGrounded = false;
+        groundedGraceTimer = 0f;
+        jumpAirborneTimer = 0.25f;
+
+        ForceGlideAnimation();
+
+        if (animator != null) animator.SetTrigger("Jump");
+        PlayPlayerSFX(jumpClip);
     }
 
     private void StartDash(Vector3 inputDir)
@@ -223,6 +261,9 @@ public class Player : MonoBehaviour, IDamageable
         if (dashDirection == Vector3.zero || float.IsNaN(dashDirection.x)) dashDirection = transform.forward;
 
         Turn(dashDirection);
+
+        if (animator != null) animator.SetTrigger("Dash");
+        PlayPlayerSFX(dashClip);
     }
 
     // ==========================================
@@ -232,12 +273,25 @@ public class Player : MonoBehaviour, IDamageable
     {
         currentSpeedMultiplier = speedMult;
         currentDashMultiplier = dashMult;
+        isInMud = true;
     }
 
     public void ExitMud()
     {
         currentSpeedMultiplier = 1f;
         currentDashMultiplier = 1f;
+        isInMud = false;
+    }
+
+    // เพิ่มเมธอดนี้สำหรับแทรมโพลีน
+    public void Bounce(float force)
+    {
+        velocity.y = force;
+        isGrounded = false;
+        groundedGraceTimer = 0f;
+        jumpAirborneTimer = 0.25f;
+
+        ForceGlideAnimation();
     }
 
     public void RestoreStamina(float amount)
@@ -300,6 +354,7 @@ public class Player : MonoBehaviour, IDamageable
         {
             carriedItem.OnDrop();
             carriedItem = null;
+            PlayPlayerSFX(dropClip);
         }
     }
 
@@ -314,7 +369,8 @@ public class Player : MonoBehaviour, IDamageable
                 if (collectible != null)
                 {
                     carriedItem = collectible;
-                    carriedItem.OnPickUp(carrySocket); 
+                    carriedItem.OnPickUp(carrySocket);
+                    PlayPlayerSFX(pickUpClip);
                     break;
                 }
             }
@@ -347,7 +403,10 @@ public class Player : MonoBehaviour, IDamageable
         isInvulnerable = true;
         invulnerabilityTimer = invulnerabilityDuration;
 
-        Hp -= damage; // หักเลือดเมื่อโดนโจมตี (แก้ Error Enemy.cs ที่เช็ก Hp)
+        Hp -= damage; // หักเลือดเมื่อโดนโจมตี
+
+        if (animator != null) animator.SetTrigger("Hurt");
+        PlayPlayerSFX(hurtClip);
 
         if (GameManager.Instance != null)
         {
@@ -367,5 +426,126 @@ public class Player : MonoBehaviour, IDamageable
         ExitMud();
         isInvulnerable = false;
         invulnerabilityTimer = 0f;
+    }
+
+    // ==========================================
+    // 6. ANIMATION & SFX HELPERS
+    // ==========================================
+    private float groundedGraceTimer = 0f;
+    private float jumpAirborneTimer = 0f;
+
+    private void ForceGlideAnimation()
+    {
+        if (animator != null && !string.IsNullOrEmpty(floatStateName))
+        {
+            int glideHash = Animator.StringToHash(floatStateName);
+            if (animator.HasState(0, glideHash))
+            {
+                animator.Play(glideHash, 0, 0f);
+                currentForcedState = floatStateName;
+            }
+        }
+    }
+
+    private void HandleAnimationAndMovementSFX()
+    {
+        Vector3 horizontalVel = new Vector3(velocity.x, 0f, velocity.z);
+        float horizontalSpeed = horizontalVel.magnitude;
+
+        if (jumpAirborneTimer > 0f)
+        {
+            jumpAirborneTimer -= Time.deltaTime;
+        }
+
+        // กันค่า controller.isGrounded กระพริบเป็น false ชั่วคราวตอนเดินบนพื้นราบ/เนินเตี้ย
+        if (jumpAirborneTimer <= 0f)
+        {
+            if (controller.isGrounded)
+            {
+                groundedGraceTimer = 0.08f;
+            }
+            else if (groundedGraceTimer > 0f)
+            {
+                groundedGraceTimer -= Time.deltaTime;
+            }
+        }
+
+        bool effectiveGrounded = (jumpAirborneTimer <= 0f) && (controller.isGrounded || groundedGraceTimer > 0f);
+        isGrounded = effectiveGrounded;
+
+        // เสียงแตะพื้นเมื่อเพิ่งลงถึงพื้น
+        if (!wasGroundedLastFrame && effectiveGrounded)
+        {
+            PlayPlayerSFX(landClip);
+            footstepTimer = 0.1f;
+        }
+        wasGroundedLastFrame = effectiveGrounded;
+
+        // เสียงฝีเท้าตอนเดิน/วิ่งบนพื้น (ไม่เล่นตอน Dash)
+        if (effectiveGrounded && !isDashing && horizontalSpeed > 0.2f)
+        {
+            float currentInterval = footstepInterval / Mathf.Max(currentSpeedMultiplier, 0.2f);
+            footstepTimer -= Time.deltaTime;
+
+            if (footstepTimer <= 0f)
+            {
+                AudioClip[] pool = (isInMud && mudFootstepClips != null && mudFootstepClips.Length > 0)
+                    ? mudFootstepClips
+                    : footstepClips;
+
+                if (pool != null && pool.Length > 0)
+                {
+                    int index = Random.Range(0, pool.Length);
+                    PlayPlayerSFX(pool[index]);
+                }
+
+                footstepTimer = currentInterval;
+            }
+        }
+        else
+        {
+            footstepTimer = 0f;
+        }
+
+        // ส่งค่าและเปลี่ยนท่าแบบทันที (ไม่รอท่าเดิมเล่นจบและไม่ค้างท่าเดินตอนลอย/ร่อน)
+        if (animator != null)
+        {
+            animator.SetFloat("Speed", horizontalSpeed);
+            animator.SetBool("IsGrounded", effectiveGrounded);
+            animator.SetFloat("VerticalVelocity", velocity.y);
+
+            string desiredState;
+
+            if (!effectiveGrounded || jumpAirborneTimer > 0f)
+            {
+                desiredState = floatStateName;
+            }
+            else if (horizontalSpeed > 0.05f)
+            {
+                desiredState = walkStateName;
+            }
+            else
+            {
+                desiredState = idleStateName;
+            }
+
+            if (!string.IsNullOrEmpty(desiredState) && desiredState != currentForcedState)
+            {
+                int stateHash = Animator.StringToHash(desiredState);
+                if (animator.HasState(0, stateHash))
+                {
+                    animator.CrossFadeInFixedTime(stateHash, stateCrossFadeDuration, 0, 0f);
+                    currentForcedState = desiredState;
+                }
+            }
+        }
+    }
+
+    private void PlayPlayerSFX(AudioClip clip)
+    {
+        if (clip != null && AudioManager.Instance != null)
+        {
+            AudioManager.Instance.PlaySFX(clip);
+        }
     }
 }
