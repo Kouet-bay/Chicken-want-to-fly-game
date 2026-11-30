@@ -22,8 +22,16 @@ public class GameManager : MonoBehaviour
     // 2. PAUSE & SETTINGS SYSTEM (ระบบหยุดเกม)
     // ==========================================
     [Header("Pause UI Reference")]
-    [SerializeField] private GameObject pauseMenuUI; // ลาก UI Panel Pause มาใส่ที่นี่ใน Inspector
+    [SerializeField] private GameObject pauseMenuUI;
     private bool isPaused = false;
+
+    // ==========================================
+    // 3. WIN & LOSE SFX SETTINGS (เสียงชนะ/แพ้)
+    // ==========================================
+    [Header("Win & Lose Audio")]
+    [SerializeField] private AudioSource sfxSource;
+    [SerializeField] private AudioClip winClip;
+    [SerializeField] private AudioClip loseClip;
 
     // ==========================================
     // UNITY LIFECYCLE METHODS
@@ -36,28 +44,29 @@ public class GameManager : MonoBehaviour
             return;
         }
         Instance = this;
+
+        if (sfxSource == null)
+        {
+            sfxSource = GetComponent<AudioSource>();
+        }
     }
 
     private void Start()
     {
         life = startLives;
-        
-        // ค้นหา Player ในฉากอัตโนมัติถ้ายังไม่ได้ลากใส่
+
         if (player == null)
         {
             player = FindAnyObjectByType<Player>();
         }
-        
-        // กำหนดจุดเกิดเริ่มต้นที่ตำแหน่งตัวละครตอนเริ่มเกม
+
         if (player != null)
         {
             checkPoint = player.transform.position;
         }
 
-        // อัปเดต UI ชีวิตเริ่มต้น
         UpdateLifeUI();
 
-        // ซ่อนหน้า Pause ตอนเริ่มเกมเสมอ
         if (pauseMenuUI != null)
         {
             pauseMenuUI.SetActive(false);
@@ -66,7 +75,6 @@ public class GameManager : MonoBehaviour
 
     private void Update()
     {
-        // เช็คการกดปุ่ม Esc เพื่อเปิด/ปิดเมนูตั้งค่าและหยุดเวลาเกม
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             if (isPaused)
@@ -98,17 +106,11 @@ public class GameManager : MonoBehaviour
 
         if (life <= 0)
         {
-            // Game Over: หัวใจหมดเกลี้ยง
-            if (UIManager.Instance != null)
-            {
-                UIManager.Instance.SetVisibleLosePanel(true);
-            }
-            SetEnablePlayer(false);
+            ShowLoseScreen();
             Debug.Log("Game Over! Out of lives.");
         }
         else
         {
-            // เสียหัวใจ 1 ดวง: วาร์ปกลับจุด Checkpoint ทันที
             RespawnInstantly();
         }
     }
@@ -127,37 +129,86 @@ public class GameManager : MonoBehaviour
     // ==========================================
     public void ResumeGame()
     {
-        if (pauseMenuUI != null) 
+        if (pauseMenuUI != null)
         {
             pauseMenuUI.SetActive(false);
         }
-        
-        Time.timeScale = 1f; // คืนค่าเวลาให้เกมกลับมาเดินปกติ (เกมข้างหลังเล่นต่อ)
+
+        Time.timeScale = 1f;
         isPaused = false;
 
-        // ซ่อนและล็อกเมาส์กลับสำหรับควบคุมมุมกล้อง 3D
-        //Cursor.lockState = CursorLockMode.Locked;
-        //Cursor.visible = false;
+        // ซ่อนและล็อกเมาส์กลับสำหรับควบคุมมุมกล้อง 3D (เปิดใช้ตามต้องการ)
+        // Cursor.lockState = CursorLockMode.Locked;
+        // Cursor.visible = false;
     }
 
     public void PauseGame()
     {
-        if (pauseMenuUI != null) 
+        if (pauseMenuUI != null)
         {
             pauseMenuUI.SetActive(true);
         }
-        
-        Time.timeScale = 0f; // หยุดเวลาในเกมทั้งหมด (หยุดการเคลื่อนไหวและเกมข้างหลัง)
+
+        Time.timeScale = 0f;
         isPaused = true;
 
-        // ปลดล็อกและแสดงลูกศรเมาส์เพื่อให้ผู้เล่นคลิกปรับค่าใน Setting ได้
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }
 
+    // ==========================================
+    // WIN, LOSE & SCENE FLOW METHODS
+    // ==========================================
+    public void OnEnterWinZone()
+    {
+        ShowWinScreen();
+    }
+
+    public void ShowWinScreen()
+    {
+        PlaySFX(winClip);
+
+        Time.timeScale = 0f;
+        SetEnablePlayer(false);
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        if (UIManager.Instance != null)
+        {
+            UIManager.Instance.SetVisibleWinPanel(true);
+        }
+    }
+
+    public void ShowLoseScreen()
+    {
+        PlaySFX(loseClip);
+
+        Time.timeScale = 0f;
+        SetEnablePlayer(false);
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        if (UIManager.Instance != null)
+        {
+            UIManager.Instance.SetVisibleLosePanel(true);
+        }
+    }
+
+    public void RestartLevel()
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    public void LoadLevelByIndex(int buildIndex)
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(buildIndex);
+    }
+
     public void QuitToMainMenu(string menuSceneName)
     {
-        Time.timeScale = 1f; // คืนค่าเวลาก่อนเปลี่ยนฉากเสมอ ป้องกันเวลาค้างในฉากถัดไป
+        Time.timeScale = 1f;
         SceneManager.LoadScene(menuSceneName);
     }
 
@@ -180,12 +231,11 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    public void OnEnterWinZone()
+    private void PlaySFX(AudioClip clip)
     {
-        SetEnablePlayer(false);
-        if (UIManager.Instance != null)
+        if (sfxSource != null && clip != null)
         {
-            UIManager.Instance.SetVisibleWinPanel(true);
+            sfxSource.PlayOneShot(clip);
         }
     }
 }

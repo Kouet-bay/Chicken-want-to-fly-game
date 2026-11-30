@@ -6,7 +6,21 @@ public class UIManager : MonoBehaviour
 {
     public static UIManager Instance { get; private set; }
 
-    void Awake()
+    [Header("Health UI")]
+    [SerializeField] private Image healthFillImage;
+    [SerializeField] private TMP_Text healthText;
+
+    [Header("Life UI (3 Heart Icons)")]
+    [SerializeField] private GameObject[] heartIcons;
+
+    [Header("Stamina UI (Slider)")]
+    [SerializeField] private Slider staminaSlider;
+
+    [Header("End Game Panels")]
+    [SerializeField] private GameObject winPanel;
+    [SerializeField] private GameObject losePanel;
+
+    private void Awake()
     {
         if (Instance != null && Instance != this)
         {
@@ -16,26 +30,19 @@ public class UIManager : MonoBehaviour
         Instance = this;
     }
 
-    [Header("Health UI")]
-    [SerializeField] private Image healthFillImage; 
-    [SerializeField] private TMP_Text healthText;
-
-    [Header("Life UI (3 Heart Icons)")]
-    [SerializeField] private GameObject[] heartIcons;
-
-    [Header("Stamina UI (Slider)")]
-    [SerializeField] private Slider staminaSlider; // เปลี่ยนจาก Image มาเป็น Slider แทนครับ
-
-    [Header("End Game Panels")]
-    [SerializeField] private GameObject winPanel;
-    [SerializeField] private GameObject losePanel;
+    private void Start()
+    {
+        SetVisibleWinPanel(false);
+        SetVisibleLosePanel(false);
+    }
 
     public void UpdateHealthUI(int currentHp, int maxHp)
     {
         if (healthFillImage != null && maxHp > 0)
         {
-            healthFillImage.fillAmount = (float)currentHp / (float)maxHp;
+            healthFillImage.fillAmount = (float)currentHp / maxHp;
         }
+
         if (healthText != null)
         {
             healthText.text = $"{currentHp} / {maxHp}";
@@ -48,24 +55,15 @@ public class UIManager : MonoBehaviour
         {
             if (heartIcons[i] != null)
             {
-                if (i < life)
-                {
-                    heartIcons[i].SetActive(true);
-                }
-                else
-                {
-                    heartIcons[i].SetActive(false);
-                }
+                heartIcons[i].SetActive(i < life);
             }
         }
     }
 
-    // ฟังก์ชันอัปเดตหลอด Stamina แบบ Slider
     public void UpdateStaminaUI(float currentStamina, float maxStamina)
     {
         if (staminaSlider != null && maxStamina > 0)
         {
-            // ตั้งค่า Min/Max ของ Slider ตามจริง และส่งค่าปัจจุบันเข้าไป
             staminaSlider.maxValue = maxStamina;
             staminaSlider.value = currentStamina;
         }
