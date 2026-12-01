@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 
 public class CarryableObject : Identity, ICollectible
@@ -10,19 +11,76 @@ public class CarryableObject : Identity, ICollectible
     [Header("Puzzle Snap Settings")]
     [SerializeField] private float puzzleSnapSearchRadius = 2.5f;
 
+    [Header("Normal Interact Prompt UI ([E])")]
+    [SerializeField] private GameObject promptPanel;
+    [SerializeField] private TMP_Text promptText;
+    [SerializeField] private string promptMessage = "[E] Pick Up";
+    [SerializeField] private string playerTag = "Player";
+
     private Rigidbody rb;
     private Collider col;
     private bool isLockedInPuzzle = false;
+    private bool isCarried = false;
+    private bool isPlayerInRange = false;
+    private bool isSuppressedBySnapZone = false;
+    private bool isBuried = false;
+
+    public bool IsCarried => isCarried;
+    public bool IsLockedInPuzzle => isLockedInPuzzle;
+    public bool IsBuried => isBuried;
+
+    private bool CanShowInteractPrompt => !isCarried && !isLockedInPuzzle && !isSuppressedBySnapZone && !isBuried;
 
     void Start()
     {
         rb = GetComponent<Rigidbody>();
         col = GetComponent<Collider>();
+
+        HidePrompt();
+    }
+
+    void Update()
+    {
+        if (!CanShowInteractPrompt)
+        {
+            HidePrompt();
+            return;
+        }
+
+        if (isPlayerInRange)
+        {
+            ShowPrompt();
+        }
+    }
+
+    public void SetBuried(bool buried)
+    {
+        isBuried = buried;
+        if (isBuried)
+        {
+            HidePrompt();
+        }
+        else if (isPlayerInRange && CanShowInteractPrompt)
+        {
+            ShowPrompt();
+        }
+    }
+
+    public void SetSuppressedBySnapZone(bool suppressed)
+    {
+        isSuppressedBySnapZone = suppressed;
+        if (isSuppressedBySnapZone || isLockedInPuzzle)
+        {
+            HidePrompt();
+        }
     }
 
     public void OnPickUp(Transform carrySocket)
     {
-        if (isLockedInPuzzle) return;
+        if (isLockedInPuzzle || isBuried) return;
+
+        isCarried = true;
+        HidePrompt();
 
         if (rb != null)
         {
@@ -49,14 +107,15 @@ public class CarryableObject : Identity, ICollectible
     {
         if (isLockedInPuzzle) return;
 
-        // 1. ถ้าอยู่ใกล้จุดแก้ปริศนาที่รับของชิ้นนี้ได้ ให้ Snap เข้าตำแหน่งทันที
+        isCarried = false;
+        isSuppressedBySnapZone = false;
+
         PuzzlePlacementSlot nearestSlot = FindBestPuzzleSlot(puzzleSnapSearchRadius);
         if (nearestSlot != null && nearestSlot.TrySnapItem(this))
         {
             return;
         }
 
-        // 2. ถ้าไม่ได้วางลงจุดปริศนา ให้ปลด Parent และเซ็ตฟิสิกส์ของ Rigidbody ให้เหมือน Cube
         transform.SetParent(null);
 
         if (col != null)
@@ -71,6 +130,11 @@ public class CarryableObject : Identity, ICollectible
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
             rb.AddForce(Vector3.up * 3f + transform.forward * 2f, ForceMode.Impulse);
+        }
+
+        if (isPlayerInRange && CanShowInteractPrompt)
+        {
+            ShowPrompt();
         }
     }
 
@@ -94,6 +158,45 @@ public class CarryableObject : Identity, ICollectible
         }
 
         isLockedInPuzzle = lockAfterPlaced;
+        if (isLockedInPuzzle)
+        {
+            isCarried = false;
+            isSuppressedBySnapZone = false;
+            isPlayerInRange = false;
+            HidePrompt();
+        }
+    }
+
+    private void OnTriggerEnter(Collider other)
+    {
+        if (!other.CompareTag(playerTag)) return;
+
+        isPlayerInRange = true;
+
+        if (CanShowInteractPrompt)
+        {
+            ShowPrompt();
+        }
+    }
+
+    private void OnTriggerExit(Collider other)
+    {
+        if (!other.CompareTag(playerTag)) return;
+
+        isPlayerInRange = false;
+        HidePrompt();
+    }
+
+    private void ShowPrompt()
+    {
+        if (!CanShowInteractPrompt) return;
+        if (promptText != null) promptText.text = promptMessage;
+        if (promptPanel != null && !promptPanel.activeSelf) promptPanel.SetActive(true);
+    }
+
+    private void HidePrompt()
+    {
+        if (promptPanel != null && promptPanel.activeSelf) promptPanel.SetActive(false);
     }
 
     private PuzzlePlacementSlot FindBestPuzzleSlot(float searchRadius)
