@@ -56,7 +56,7 @@ public class CarryableObject : Identity, ICollectible
             return;
         }
 
-        // 2. ถ้าไม่ได้วางลงจุดปริศนา ให้ทำงานแบบเดิมทุกประการ
+        // 2. ถ้าไม่ได้วางลงจุดปริศนา ให้ปลด Parent และเซ็ตฟิสิกส์ของ Rigidbody ให้เหมือน Cube
         transform.SetParent(null);
 
         if (col != null)
@@ -66,6 +66,10 @@ public class CarryableObject : Identity, ICollectible
         if (rb != null)
         {
             rb.isKinematic = false;
+            rb.useGravity = true;
+            rb.constraints = RigidbodyConstraints.None;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
             rb.AddForce(Vector3.up * 3f + transform.forward * 2f, ForceMode.Impulse);
         }
     }
