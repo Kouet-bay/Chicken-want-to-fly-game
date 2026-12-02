@@ -18,12 +18,19 @@ public class Enemy : Character
     [SerializeField] private LostSightBehavior lostSightBehavior = LostSightBehavior.StandStill;
     [SerializeField] private Transform[] patrolPoints;
 
+    [Header("Audio Clips")]
+    [SerializeField] private float runStepInterval = 0.35f;
+    [SerializeField] private float moveSpeedThreshold = 0.15f;
+    [SerializeField] private AudioClip[] runStepClips;
+    [SerializeField] private AudioClip attackClip;
+
     // Components & References
     private NavMeshAgent agent;
     private Animator animator;
     private Player player;
     private Vector3 spawnPosition;
     private EnemyState currentState;
+    private float runStepTimer = 0f;
 
     // Public Getters
     public NavMeshAgent Agent => agent;
@@ -63,6 +70,8 @@ public class Enemy : Character
         {
             currentState.Tick(Time.deltaTime);
         }
+
+        HandleRunAudio();
     }
 
     // ==========================================
@@ -96,6 +105,49 @@ public class Enemy : Character
     }
 
     // ==========================================
+    // AUDIO HELPERS
+    // ==========================================
+    private void HandleRunAudio()
+    {
+        if (!enabled || agent == null || !agent.enabled || !agent.isOnNavMesh || agent.isStopped)
+        {
+            runStepTimer = 0f;
+            return;
+        }
+
+        Vector3 horizontalVel = new Vector3(agent.velocity.x, 0f, agent.velocity.z);
+        float horizontalSpeed = horizontalVel.magnitude;
+
+        if (horizontalSpeed > moveSpeedThreshold)
+        {
+            runStepTimer -= Time.deltaTime;
+            if (runStepTimer <= 0f)
+            {
+                if (runStepClips != null && runStepClips.Length > 0)
+                {
+                    AudioClip clip = runStepClips[Random.Range(0, runStepClips.Length)];
+                    PlayEnemySFX(clip);
+                }
+
+                runStepTimer = runStepInterval;
+            }
+        }
+        else
+        {
+            runStepTimer = 0f;
+            
+        }
+    }
+
+    private void PlayEnemySFX(AudioClip clip)
+    {
+        if (clip != null && AudioManager.Instance != null)
+        {
+            AudioManager.Instance.PlaySFX(clip);
+        }
+    }
+
+    // ==========================================
     // COMBAT & DAMAGE METHODS
     // ==========================================
     public virtual void PerformAttack()
@@ -114,6 +166,7 @@ public class Enemy : Character
             animator.SetTrigger("Attack");
         }
 
+        PlayEnemySFX(attackClip);
         Attack(player);
     }
 
@@ -143,6 +196,7 @@ public class Enemy : Character
     {
         Debug.Log($"{EnemyType} has been defeated!");
         SetMovementState(-1);
+        runStepTimer = 0f;
 
         if (agent != null && agent.isOnNavMesh)
         {
@@ -150,8 +204,8 @@ public class Enemy : Character
         }
 
         Collider[] colliders = GetComponentsInChildren<Collider>();
-        this.enabled = false; 
-        
+        this.enabled = false;
+
         foreach (Collider col in colliders)
         {
             col.enabled = false;

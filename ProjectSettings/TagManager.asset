@@ -10,6 +10,7 @@ TagManager:
   - BuffItem
   - NPC
   - Dig
+  - Enemy
   layers:
   - Default
   - TransparentFX
@@ -21,7 +22,7 @@ TagManager:
   - BuffItem
   - NPC
   - Player
-  - 
+  - Enemy
   - 
   - 
   - 

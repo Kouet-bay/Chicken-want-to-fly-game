@@ -3,7 +3,8 @@ using UnityEngine;
 public class PressurePlate : MonoBehaviour
 {
     [SerializeField] private DoorPuzzleManager doorPuzzleManager;
-    [SerializeField, Range(1, 3)] private int plateID = 1;
+    [SerializeField] private int plateID = 1;
+    [SerializeField] private bool allowCarryableObject = true;
 
     private int objectsOnPlate = 0;
 
@@ -30,14 +31,16 @@ public class PressurePlate : MonoBehaviour
 
     private bool IsValidTarget(Collider other)
     {
-        if (plateID == 1 || plateID == 2)
+        if (other.CompareTag("Player"))
         {
-            return other.CompareTag("Player") || other.GetComponent<CarryableObject>() != null;
+            return true;
         }
-        else if (plateID == 3)
+
+        if (allowCarryableObject && other.GetComponentInParent<CarryableObject>() != null)
         {
-            return other.CompareTag("Player");
+            return true;
         }
+
         return false;
     }
 

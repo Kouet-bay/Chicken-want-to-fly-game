@@ -2,57 +2,90 @@ using UnityEngine;
 
 public class DoorPuzzleManager : MonoBehaviour
 {
-    [Header("Target Door")]
-    [SerializeField] private GameObject switchDoor; 
+    [Header("Sliding Doors (2 Panels)")]
+    [SerializeField] private Transform leftDoor;
+    [Tooltip("ทิศทางเลื่อนเทียบกับแกน Local ของบานซ้าย เช่น (-1, 0, 0) หรือ (0, 0, -1)")]
+    [SerializeField] private Vector3 leftLocalOpenOffset = new Vector3(-2f, 0f, 0f);
 
-    
-    private bool isPlate1Pressed = false;
-    private bool isPlate2Pressed = false;
-    private bool isPlayerPressed = false;
+    [SerializeField] private Transform rightDoor;
+    [Tooltip("ทิศทางเลื่อนเทียบกับแกน Local ของบานขวา เช่น (1, 0, 0) หรือ (0, 0, 1)")]
+    [SerializeField] private Vector3 rightLocalOpenOffset = new Vector3(2f, 0f, 0f);
 
-    
+    [Header("Slide Settings")]
+    [SerializeField] private float slideSpeed = 3f;
+    [SerializeField] private bool openPermanently = true;
+
     private bool isPuzzleSolved = false;
+
+    private Vector3 leftClosedLocalPos;
+    private Vector3 leftTargetLocalPos;
+
+    private Vector3 rightClosedLocalPos;
+    private Vector3 rightTargetLocalPos;
 
     private void Start()
     {
-        if (switchDoor != null)
+        if (leftDoor != null)
         {
-            switchDoor.SetActive(true); 
+            leftDoor.gameObject.SetActive(true);
+            leftClosedLocalPos = leftDoor.localPosition;
+            leftTargetLocalPos = leftClosedLocalPos;
+        }
+
+        if (rightDoor != null)
+        {
+            rightDoor.gameObject.SetActive(true);
+            rightClosedLocalPos = rightDoor.localPosition;
+            rightTargetLocalPos = rightClosedLocalPos;
+        }
+    }
+
+    private void Update()
+    {
+        if (leftDoor != null && leftDoor.localPosition != leftTargetLocalPos)
+        {
+            leftDoor.localPosition = Vector3.MoveTowards(
+                leftDoor.localPosition,
+                leftTargetLocalPos,
+                slideSpeed * Time.deltaTime
+            );
+        }
+
+        if (rightDoor != null && rightDoor.localPosition != rightTargetLocalPos)
+        {
+            rightDoor.localPosition = Vector3.MoveTowards(
+                rightDoor.localPosition,
+                rightTargetLocalPos,
+                slideSpeed * Time.deltaTime
+            );
         }
     }
 
     public void SetPlateState(int plateID, bool isPressed)
     {
-        
         if (isPuzzleSolved) return;
 
-        switch (plateID)
+        if (isPressed)
         {
-            case 1: isPlate1Pressed = isPressed; break;
-            case 2: isPlate2Pressed = isPressed; break;
-            case 3: isPlayerPressed = isPressed; break;
-        }
-
-        EvaluateDoorPuzzle();
-    }
-
-    private void EvaluateDoorPuzzle()
-    {
-        
-        if (isPlate1Pressed && isPlate2Pressed && isPlayerPressed)
-        {
-            OpenDoorPermanently();
+            OpenDoors();
         }
     }
 
-    private void OpenDoorPermanently()
+    public void OpenDoors()
     {
-        isPuzzleSolved = true; 
-
-        if (switchDoor != null)
+        if (openPermanently)
         {
-            switchDoor.SetActive(false); 
-            Debug.Log("Puzzle Solved! Door is now permanently open.");
+            isPuzzleSolved = true;
+        }
+
+        if (leftDoor != null)
+        {
+            leftTargetLocalPos = leftClosedLocalPos + leftLocalOpenOffset;
+        }
+
+        if (rightDoor != null)
+        {
+            rightTargetLocalPos = rightClosedLocalPos + rightLocalOpenOffset;
         }
     }
 }
