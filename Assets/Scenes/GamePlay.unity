@@ -4431,6 +4431,20 @@ MonoBehaviour:
   collectibleLayer:
     serializedVersion: 2
     m_Bits: 64
+  animator: {fileID: 0}
+  footstepInterval: 0.4
+  idleStateName: Idle
+  walkStateName: Armature|Chicken_Walk
+  floatStateName: Armature|Chicken_Float
+  stateCrossFadeDuration: 0.05
+  footstepClips: []
+  mudFootstepClips: []
+  jumpClip: {fileID: 0}
+  landClip: {fileID: 0}
+  dashClip: {fileID: 0}
+  hurtClip: {fileID: 0}
+  pickUpClip: {fileID: 0}
+  dropClip: {fileID: 0}
 --- !u!1 &1228978719
 GameObject:
   m_ObjectHideFlags: 0

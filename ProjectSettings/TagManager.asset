@@ -8,6 +8,8 @@ TagManager:
   - Collectible
   - Trap
   - BuffItem
+  - NPC
+  - Dig
   layers:
   - Default
   - TransparentFX
@@ -17,8 +19,8 @@ TagManager:
   - UI
   - Collectible
   - BuffItem
-  - 
-  - 
+  - NPC
+  - Player
   - 
   - 
   - 
